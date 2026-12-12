@@ -1,0 +1,5 @@
+module org.nemomobile.calendar
+singleton Calendar 1.0 Calendar.qml
+AgendaModel 1.0 AgendaModel.qml
+CalendarEvent 1.0 CalendarEvent.qml
+CalendarEventModification 1.0 CalendarEventModification.qml

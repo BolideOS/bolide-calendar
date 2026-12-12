@@ -1,0 +1,29 @@
+<RCC>
+    <qresource prefix="/">
+        <file>ActionBar.qml</file>
+        <file>BottomBar.qml</file>
+        <file>CalendarData.qml</file>
+        <file>CalendarLogic.js</file>
+        <file>CalendarStyle.qml</file>
+        <file>ChoicePage.qml</file>
+        <file>ConfirmPage.qml</file>
+        <file>DatePage.qml</file>
+        <file>DayHeader.qml</file>
+        <file>DayView.qml</file>
+        <file>EmptyNote.qml</file>
+        <file>EventDetail.qml</file>
+        <file>EventForm.qml</file>
+        <file>EventList.qml</file>
+        <file>EventRow.qml</file>
+        <file>FormRow.qml</file>
+        <file>ListModeView.qml</file>
+        <file>ModeBar.qml</file>
+        <file>ModeHost.qml</file>
+        <file>PillButton.qml</file>
+        <file>TapArea.qml</file>
+        <file>TimePage.qml</file>
+        <file>UpNextView.qml</file>
+        <file>WheelPicker.qml</file>
+        <file>main.qml</file>
+    </qresource>
+</RCC>
