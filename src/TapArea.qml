@@ -20,15 +20,16 @@ import org.asteroid.controls 1.0
 
 // A MouseArea for taps that survive a wobbling finger. Anything that scrolls
 // takes the press from its children once the finger has moved Qt's global
-// start-drag distance (10 px), which turns a slightly sloppy tap into a
-// cancelled click. Outside a scrolling view this area keeps the press while
-// the finger stays within `slop` of where it landed.
+// start-drag distance, which turns a slightly sloppy tap into a cancelled
+// click. Outside a scrolling view this area keeps the press while the finger
+// stays within `slop` of where it landed.
 //
 // Inside a scrolling view it must not: a child that holds the grab makes the
 // Flickable abandon the whole gesture (Qt never hands it back), so a list
 // could no longer be scrolled by a finger that starts on a row. There the tap
-// tolerance is Qt's 10 px; raising it takes
-// QGuiApplication::styleHints()->setStartDragDistance() from C++.
+// tolerance is the start-drag distance: main.cpp raises it to 16-20 px on the
+// watch, while the host tests run with Qt's stock 10 px and so stay on the
+// safe side (they wobble 8 px inside scrollers).
 MouseArea {
     id: area
 

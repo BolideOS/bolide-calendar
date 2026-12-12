@@ -219,7 +219,13 @@ The watch has little memory headroom, so everything is bounded and owned:
   `MouseArea` inside a `Flickable`/`ListView`/`PageStack` loses the press to a
   few pixels of finger jitter and the click is cancelled, so `TapArea` only
   uses `preventStealing` outside interactive scrollers; inside lists and forms
-  the tolerance is Qt's own `startDragDistance` (10 px). Host tests:
+  the tolerance is Qt's `startDragDistance`, which `main.cpp` raises from the
+  stock 10 px to 5.5 % of the shorter display side, clamped to 16-20 px (18 px
+  on 320 x 360, 20 px on 454 x 454): under half the 36 px edge band and well
+  inside the hit floor. The price is that a list or form needs that much
+  finger travel before it starts scrolling. The host tests run in
+  `qmltestrunner`, which cannot change `QStyleHints`, so they keep the stock
+  10 px and wobble 8 px inside scrollers. Host tests:
   `test_every_control_clears_the_hit_floor_and_none_overlap` (four sizes),
   the press-move-release "wobble" tests and the drag tests.
 - **Corner buttons.** Cancel is in the bottom-left corner and OK in the
@@ -275,9 +281,10 @@ The watch has little memory headroom, so everything is bounded and owned:
   and one `LayerStack` with one mode view. The calendar plugin opens the
   database on its own worker thread (queued init), not on the UI thread. What
   remains of the launch time (invoker start, library and plugin loading, the
-  Wayland surface, the first frame) cannot be measured on the host. Not done
-  here: raising `QStyleHints::setStartDragDistance` in the app's `main.cpp`
-  would make taps survive more finger jitter.
+  Wayland surface, the first frame) cannot be measured on the host. `main.cpp`
+  is the `AsteroidApp::main()` sequence spelled out (the same as
+  `bolide-fitness`), because the start-drag distance can only be set once the
+  `QGuiApplication` exists.
 - **No binding loops.** `tests/run.sh qml` fails on any Qt warning, including
   "Binding loop". A change handler must not change a property that a binding it
   is running inside depends on: views react to the store's `answered()` signal

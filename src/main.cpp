@@ -17,7 +17,30 @@
 
 #include <asteroidapp.h>
 
+#include <QGuiApplication>
+#include <QQuickView>
+#include <QScopedPointer>
+#include <QScreen>
+#include <QStyleHints>
+#include <QUrl>
+#include <QtGlobal>
+
+// The same sequence as AsteroidApp::main(), with one addition: a thumb moves
+// 10-15 px during a tap, and a list or a scrolling form takes the press from a
+// control once the finger has moved Qt's start-drag distance (10 px by
+// default), which cancels the tap. So the distance is raised to 5.5% of the
+// shorter display side, clamped to 16-20 px: below the 36 px edge band, and
+// well inside the half height of the smallest hit area.
 int main(int argc, char *argv[])
 {
-    return AsteroidApp::main(argc, argv);
+    QScopedPointer<QGuiApplication> app(AsteroidApp::application(argc, argv));
+    const QSize screen = app->primaryScreen()->size();
+    app->styleHints()->setStartDragDistance(
+        qBound(16, qRound(qMin(screen.width(), screen.height()) * 0.055), 20));
+
+    QScopedPointer<QQuickView> view(AsteroidApp::createView());
+    view->setSource(QUrl(QStringLiteral("qrc:/main.qml")));
+    view->resize(screen);
+    view->show();
+    return app->exec();
 }
