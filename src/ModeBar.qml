@@ -48,6 +48,8 @@ Item {
         text: bar.caption
         color: bar.captionColor
         font.pixelSize: bar.style.fontSmall
+        minimumPixelSize: bar.style.fontSmall * 0.6
+        fontSizeMode: Text.Fit
         elide: Text.ElideRight
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
@@ -82,8 +84,12 @@ Item {
 
             style: bar.style
             width: row.width - (bar.showNav ? 2 * bar.style.hitMin : 0)
+            shapeWidth: width - 2 * bar.style.hitGap
+            fitText: true
             text: bar.modeName
-            iconName: "ios-arrow-dropdown"
+            // The dropdown arrow gives way to the label between the day
+            // arrows, where the button is narrow.
+            iconName: bar.showNav ? "" : "ios-arrow-dropdown"
             onClicked: bar.clicked()
         }
 

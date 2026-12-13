@@ -33,9 +33,8 @@ Item {
     property var form
     // "", "title", "until" or "changed" (the event is gone from the store)
     property string error: ""
-    // Whether the on-screen keyboard is up. The offscreen test platform never
-    // shows one, so the tests assign this directly.
-    property bool keyboardUp: Qt.inputMethod.visible
+    // The title keyboard covers the whole page while it is open.
+    property bool typing: false
     signal saved(var form)
     signal cancelled()
     signal pickDate()
@@ -60,12 +59,18 @@ Item {
         flick.contentY = 0
     }
 
-    // A quick title: one tap, no handwriting. The title field is rewritten
-    // after the form so its change handler finds nothing left to do.
+    // A quick title: one tap, no typing.
     function pickTitle(text) {
         change({ title: text })
-        titleField.text = text
         flick.contentY = 0
+    }
+
+    // Open the keyboard on the current title. It is built on the first tap,
+    // so the form itself opens as fast as before.
+    function openKeyboard() {
+        keyboard.active = true
+        keyboard.item.begin(form.title)
+        typing = true
     }
 
     function trySave() {
@@ -83,6 +88,7 @@ Item {
 
         objectName: "formFlick"
 
+        visible: !page.typing
         clip: true
         contentWidth: width
         contentHeight: column.height + Dims.h(2)
@@ -103,41 +109,47 @@ Item {
             width: flick.width
             spacing: page.style.rowGap
 
-            TextField {
+            // The title: a tap anywhere on the box opens the keyboard. The box
+            // only shows the text; typing happens on the keyboard page.
+            Rectangle {
                 id: titleField
 
                 objectName: "titleField"
 
+                readonly property string text: page.form.title
+
                 width: parent.width
-                height: Math.max(page.style.fieldHeight, page.style.hitBar, implicitHeight)
-                previewText: page.labels.title
-                fontPixelSize: Math.round(page.style.fontTitle)
-                Component.onCompleted: text = page.form.title
-                onTextChanged: {
-                    if (text !== page.form.title)
-                        page.change({ title: text })
+                height: Math.max(page.style.fieldHeight, page.style.hitBar)
+                radius: page.style.rowRadius
+                color: page.style.fieldFill
+
+                Label {
+                    objectName: "titleText"
+
+                    anchors {
+                        left: parent.left
+                        right: parent.right
+                        leftMargin: page.style.pillPadding
+                        rightMargin: page.style.pillPadding
+                        verticalCenter: parent.verticalCenter
+                    }
+                    text: titleField.text !== "" ? titleField.text : page.labels.title
+                    color: titleField.text !== "" ? page.style.fieldText : page.style.fieldHint
+                    font.pixelSize: page.style.fontTitle
+                    elide: Text.ElideRight
                 }
 
-                // The stock field only reacts over its own text line, and ours
-                // is taller, and its touch is lost to the page's flick after a
-                // few pixels of wobble. This covers the whole box: a tap (not
-                // a drag of the page) focuses the field and shows the keyboard.
                 TapArea {
                     objectName: "titleHit"
 
-                    z: 1
                     anchors.fill: parent
-                    onClicked: {
-                        titleField.forceActiveFocus()
-                        Qt.inputMethod.show()
-                    }
+                    onClicked: page.openKeyboard()
                 }
             }
 
-            // One-tap titles for when handwriting is not wanted. They are
-            // shown while the title is empty and hidden, never greyed, once
-            // it is set. Two to a row; their hit areas clear the left edge
-            // band like every other small control.
+            // One-tap titles. They are shown while the title is empty and
+            // hidden, never greyed, once it is set. Two to a row; their hit
+            // areas clear the left edge band like every other small control.
             Item {
                 id: quick
 
@@ -253,6 +265,7 @@ Item {
     ActionBar {
         id: actions
 
+        visible: !page.typing
         style: page.style
         anchors {
             bottom: parent.bottom
@@ -263,59 +276,27 @@ Item {
         onRightClicked: page.trySave()
     }
 
-    HandWritingKeyboard {
+    // The title keyboard, built when the title is first tapped. It takes the
+    // whole page, so its keys can be as big as the display allows; the title
+    // is shown, with a caret, at the top of it while typing.
+    Loader {
+        id: keyboard
+
+        objectName: "keyboardLoader"
+
+        active: false
+        visible: page.typing
+        z: 10
         anchors.fill: parent
-        z: 99
-    }
-
-    // The stock handwriting panel dims the form and shows only a check
-    // button, which reads as "no keyboard". This card sits above it (the
-    // panel is z: 99), says what to do and echoes the title as it is
-    // recognised. It takes no touches, so strokes still reach the panel.
-    Rectangle {
-        id: hint
-
-        objectName: "keyboardHint"
-
-        visible: page.keyboardUp
-        z: 100
-        x: page.style.inset
-        y: page.style.round ? page.style.chordTop(width) + 2 : page.style.barMargin
-        width: page.width - 2 * page.style.inset
-        height: hintText.height + 2 * page.style.rowPadding
-        radius: page.style.rowRadius
-        color: page.style.barFill
-        border.color: page.style.accent
-        border.width: Math.max(1, Math.round(Dims.l(0.8)))
-
-        Column {
-            id: hintText
-
-            x: page.style.rowPadding
-            y: page.style.rowPadding
-            width: parent.width - 2 * page.style.rowPadding
-            spacing: Dims.h(1)
-
-            Label {
-                objectName: "hintText"
-
-                width: parent.width
-                text: page.labels.writeHint
-                color: page.style.text
-                font.pixelSize: page.style.fontSmall
-                wrapMode: Text.Wrap
-                horizontalAlignment: Text.AlignHCenter
-            }
-
-            Label {
-                objectName: "hintTitle"
-
-                visible: page.form.title !== ""
-                width: parent.width
-                text: page.form.title
-                color: page.style.accent
-                font.pixelSize: Math.round(page.style.fontTitle)
-                horizontalAlignment: Text.AlignHCenter
+        sourceComponent: Component {
+            TapKeyboard {
+                style: page.style
+                placeholder: page.labels.title
+                onTextChanged: {
+                    if (text !== page.form.title)
+                        page.change({ title: text })
+                }
+                onAccepted: page.typing = false
             }
         }
     }

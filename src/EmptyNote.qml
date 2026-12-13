@@ -26,5 +26,5 @@ Label {
     verticalAlignment: Text.AlignVCenter
     wrapMode: Text.Wrap
     color: style.textPast
-    font.pixelSize: style.fontTitle
+    font.pixelSize: style.fontValue
 }

@@ -151,9 +151,13 @@ The watch has little memory headroom, so everything is bounded and owned:
   closed, and switching modes replaces the view in a single `Loader`. The host
   tests count live items and live `AgendaModel`s across repeated mode switches,
   day navigation and open/close cycles.
-- **Nothing runs while idle.** There is no `Timer`, animation, `Behavior`,
-  `Canvas`, polling or `Qt.callLater` in `src/*.qml` (`tests/run.sh lint` fails
-  the build otherwise), and no imperative `.connect()` outside `main.qml`.
+- **Nothing runs while idle.** There is no `Timer` (but one, below),
+  animation, `Behavior`, `Canvas`, polling or `Qt.callLater` in `src/*.qml`
+  (`tests/run.sh lint` fails the build otherwise), and no imperative
+  `.connect()` outside `main.qml`. The one exception is the Backspace repeat of
+  `TapKeyboard.qml`: its `Timer` is bound to `visible` and a Backspace press, so
+  it is stopped whenever the key is up or the keyboard is closed (the lint
+  allows one `Timer`, in that file, and forbids `running: true`).
   The clock is refreshed by a property binding on `Qt.application.state`: when
   the app returns to the active state it re-reads "now", and only a day change
   causes a new range request. While inactive nothing happens.
@@ -172,8 +176,9 @@ The watch has little memory headroom, so everything is bounded and owned:
   backgrounds darken. Controls that do not apply are hidden, never greyed out.
 - All sizes come from `Dims` and `UiScale` (`org.bolide.ui`); text uses
   `Text.Fit` where it could overflow. The side inset keeps rows inside a round
-  display. The host tests lay out every page at 320 x 360 and 454 x 454 at the
-  three text sizes and assert nothing leaves the display.
+  display. The host tests lay out every page at four display/text sizes (454 x 454
+  and 320 x 360, standard and extra-large text) and assert nothing leaves the
+  display and no text overflows its box.
 - Wheels, switches and buttons are the app's own opaque controls
   (`WheelPicker`, `PillButton`, `ActionBar`) instead of the stock translucent
   ones. `CalendarStyle` is a plain (non-singleton) object created once.
@@ -191,26 +196,127 @@ The watch has little memory headroom, so everything is bounded and owned:
   walks every view and page at four display/text sizes and fails if the top of
   any tappable item, or the left of a small one, is inside the band. Keep the
   stub `DeviceSpecs.borderGestureWidth` a 0.1 double like the real property.
-- **Title field hit area.** The stock `TextField` only takes a tap over its own
-  text line, and ours is taller, so a `TapArea` (`titleHit`, z above the input)
-  fills the whole box and focuses the input and shows the keyboard on a tap
-  anywhere in it. It sits above the `TextInput`, so a tap places no cursor.
-  It is unverified whether that changes the keyboard path on the real launch.
-- **Keyboard hint and quick titles.** The stock `HandWritingKeyboard` shows,
-  ~0.85 s after the tap, a dim overlay (z 99) with a lone check button and no
-  words. While the input method is up (`Qt.inputMethod.visible`, mirrored in
-  `EventForm.keyboardUp`) the form shows an opaque hint card above that overlay
-  (z 100, `keyboardHint`: "Write the title with your finger, then tap the check mark",
-  plus the title written so far). It has no tap areas, so it may sit in the
-  edge band. For a title without writing, `EventForm` shows quick-title chips
-  (Meeting, Call, Lunch, Workout, Birthday, Reminder; `pickTitle()`) between the
-  field and the error line. Chips are `PillButton`s with the usual hit floor,
-  start right of the left band, are hidden (never greyed) once a title is
-  present, and are absent when editing an existing event. `PillButton.fitText`
-  shrinks a label to its pill so a long word or translation cannot overflow
-  (found at 454 x 454 extra-large with "Birthday"). Whether
-  `Qt.inputMethod.visible` turns true on the watch, and how the card looks over
-  the real panel, are not verified on the host.
+- **Title field and tap keyboard.** The title box on the form only shows the
+  title (`titleText`, a placeholder while empty); a `TapArea` (`titleHit`) fills
+  the whole box and opens the keyboard. Typing happens on `TapKeyboard.qml`
+  (with `KeyArrow.qml`, its arrow glyphs), a self-contained component that
+  needs only a `style` object, so another app can reuse it. It replaces the
+  stock `HandWritingKeyboard`, a blank finger-drawing pad whose recognition was
+  slow and wrong and which showed neither a keyboard nor the strokes (the user
+  typed "PPPPJILR" for a title). While it is open the keyboard takes the whole
+  page and the rest of the form and the Cancel/OK bar are hidden (`typing`), so
+  the keys can be as big as the display allows.
+  - Layout: a display-only text field (16 % of the usable height) showing the
+    title with a caret, then four rows of keys: `qwertyuiop`, `asdfghjkl`,
+    Shift + `zxcvbnm` + Backspace, and "123" + Space + OK (a check). The "123"
+    page has `1234567890`, `-/:;()&@"` and `.,?!'%+#` and "ABC" to go back; both
+    pages have 31 keys. Letters are lower case; the first letter, and the first
+    after ". ", "! " or "? ", is a capital (Backspace to an empty field turns it
+    on again); Shift toggles it for one letter. Space is ignored at the start
+    and after a space.
+  - Feedback: the key under the finger is opaque `keyPressed`/`keyPressedText`
+    and, for a character key, an opaque preview bubble (`keyPreviewFill`) sits
+    above it, clamped to the display, because the finger hides the key. A key is typed when the
+    finger lifts over it (a slip is corrected by sliding before letting go); a
+    press in the gap goes to the nearest key. There is no recognition and no
+    animation, so it answers on the next frame.
+  - Backspace repeats while held: 400 ms, then every 70 ms. That is the app's
+    only `Timer`; it is bound to `visible && the pressed key is Backspace`, so
+    it exists only during the press. `tests/run.sh lint` allows one `Timer`, in
+    `TapKeyboard.qml`, and still forbids `running: true`.
+  - Geometry: no key starts in the shell's left or top edge band (`safeLeft` =
+    `controlInset`, `safeTop` = `controlTop`); on a round display every row is
+    cut to the circle (`build()` computes each row's chord minus an edge), and
+    the field is display-only so it may use the band. Measured by the host test:
+    letter keys are at least 24 x 71 px on 320 x 360 and 31 x 75 px on 454 x 454
+    (the narrowest are in the rows nearest the circle's edge). That is below
+    the 77 x 64 hit floor on purpose, since ten letters cannot be wider. The
+    test fixes the minimums: a letter key at least 6 % of the display width,
+    any other key at least 10 %, every key at least 14 % of the height, no key
+    overlapping another, and OK bottom-right. Nothing else in the app may go
+    below the floor: `test_the_keyboard_is_the_only_page_with_sub_floor_targets`
+    checks that the keyboard has one touch area and that the form is back at
+    the floor when it closes.
+  - Lazy: the keyboard is a `Loader` that is `active` only after the first tap
+    on the title, so the form's first frame and the app's start do not pay for
+    it. The Loader is destroyed with the form page.
+  - Not verified: how the keys feel under a real finger, and whether 24 px wide
+    keys are enough for the user (that is what the 36 px band and the 320 px
+    width leave for ten keys in a row).
+- **Quick titles.** For a title without typing, `EventForm` shows quick-title
+  chips (Meeting, Call, Lunch, Workout, Birthday, Reminder; `pickTitle()`)
+  between the field and the error line. Chips are `PillButton`s with the usual
+  hit floor, start right of the left band, are hidden (never greyed) once a
+  title is present, and are absent when editing an existing event.
+  `PillButton.fitText` shrinks a label to its pill and elides what still does
+  not fit, so a long word or translation cannot overflow (found at 454 x 454
+  extra-large with "Birthday").
+- **Text size.** All text is about twice the size of the first version. Sizes
+  are a percentage of the shorter display side times `textScale`
+  (`min(UiScale.textPx(100) / 100, 1.25)`):
+
+  | Style size | Used for | Before | Now | Factor |
+  |---|---|---|---|---|
+  | `fontButton` | pills, chips, mode button, all-day pill | 4.8 % | 9.6 % | 2.0 x |
+  | `fontTitle` | title field, choice rows, detail title | 6.5 % | 13 % | 2.0 x |
+  | `fontWheel` | date and time wheels | 6.5 % | 13 % | 2.0 x |
+  | `fontValue` | event row title, form values, detail time, messages | 6.5 % | 11.5 % | 1.8 x |
+  | `fontHeader` | headings, day header | 5.6 % | 9 % | 1.6 x |
+  | `fontTime` | event row time, detail date, repeat, location | 5.2 % | 7.8 % | 1.5 x |
+  | `fontSmall` | captions, hour labels, week strip, block text, location | 4.8 % | 7.2 % | 1.5 x |
+
+  At 320 x 360 that is 31 px (buttons), 42 px (titles, wheels), 37 px (values),
+  29 px (headings), 25 px (times) and 23 px (small) at the standard text size;
+  at 454 x 454 it is 44, 59, 52, 41, 35 and 33 px.
+  Not everything reached 2 x: values 1.8 x, headings 1.6 x, times and small
+  text 1.5 x. That is the most that fits a row of about the old height: the
+  watch font (Open Sans) has a line box of 1.36 font sizes but its glyphs span
+  only about 1.0 (0.76 above the baseline, 0.24 below), so the rows are built
+  from `TightLabel`s, one-line Labels that are only `lineBox` (1.05 to 1.08)
+  font sizes high, text centred and nudged up by 0.06 font sizes, so the
+  descenders of one line do not touch the ascenders of the next (about 0.4 px
+  apart at 320 x 360) and nothing leaves the row. The stock Label clips to its
+  box, which would cut the glyphs of a tight box, so `TightLabel` sets
+  `clip: false`; its width is bounded by fit/elide instead. Padding was trimmed:
+  `pillPadding` 1.5, `rowPadding` 0.7, `rowInset` 2.2, `rowGap` 0.8,
+  `formRowPadding` 0.8 (percent of the shorter side), the corner buttons are 42 %
+  of the width, and `EventRow`'s spacing is 0. The mode button drops its
+  dropdown icon in Day mode to give the label room.
+  `textScale` is capped at 1.25: the real `UiScale.textPx` multiplies by 1.25
+  (large) and 1.5 (extra-large), and on top of the doubled base that made the
+  bars 112 px high at 454 x 454 and pushed the Add button onto the all-day strip.
+  So large and extra-large look the same, 1.25 x the new size (about 2.5 x the old
+  one at standard); the user's setting still enlarges the text, just not past
+  what the layout can take.
+  **Rows.** An event row is the title (`fontValue`, one line, shrunk down to
+  `minTitleScale` = 0.72 of it, then elided) over one line with the time
+  (`fontTime`, accent colour for the current event) and, beside it in whatever
+  room is left, the location (`fontSmall`; hidden if narrower than three
+  `fontSmall`, it is on the detail page). A form row is the caption
+  (`fontSmall`) over the value (`fontValue`). At the standard text size an event
+  row is 70.3 px at 320 x 360 (first version 64 without and about 67 with a
+  location; hit floor 64) and 98.8 px at 454 x 454 (hit floor 91), a form row
+  68.1 and 96.5 px: at most 10 % over the hit floor, which no old row was
+  below. At extra-large the rows grow with the text, as the first version's did
+  (86 and 122 px; the first version's would have been an estimated 114 and 160
+  px with the 1.5 x setting). The Day view's hour height is as before at 320 x
+  360 (54 px) and 5 % more at 454 x 454 (72 px); the bars are as before.
+  Up Next and the list show two full rows (and part of a third) at 320 x 360,
+  as before, and one at 454 x 454. Long text never spills: labels elide, shrink
+  (`Text.HorizontalFit`, down to 50-72 %) or, for the detail title and location,
+  wrap anywhere, so an unbroken word is cut at the line end instead of leaving
+  the row. Host tests: `test_the_text_is_about_twice_the_old_size_and_every_row_holds_it`
+  (each font against its old size, each bar against a 1.4 line height),
+  `test_rows_are_at_most_ten_percent_taller_than_before_with_the_bigger_text`
+  (row heights against `1.1 x hitBar + 1`, scaled by the text size above
+  standard, and the glyph ink of every line, computed from the Open Sans metrics
+  above, inside the row and clear of the line above, at four sizes),
+  `test_no_text_overflows_its_box_on_any_page_at_any_size` (every visible text on
+  every page at four sizes) and
+  `test_a_long_unbroken_title_is_wrapped_elided_or_fitted_at_every_size`. The
+  host renders DejaVu, not Open Sans, so the ink is computed from the metrics,
+  not rendered; the label heights are explicit, so row heights are the same on
+  the host and the watch.
 - **Touch targets.** Every tappable control has a hit rectangle of at least
   `hitMin` x `hitBar` (24 % x 20 % of the shorter display side, grown by
   `UiScale`): 77 x 64 px on 320 x 360 and 109 x 91 px on 454 x 454. The drawn
@@ -268,13 +374,14 @@ The watch has little memory headroom, so everything is bounded and owned:
 - **Lazy loading and precompiled QML.** The first frame holds only the mode
   view: `ModeHost` loads a single mode view with `Loader.setSource`, and the
   form, detail, choice, confirm, date and time pages are created on first use
-  (`pageComponent`/`pushPage`), as is the handwriting keyboard inside the form.
+  (`pageComponent`/`pushPage`), as is the tap keyboard inside the form (a `Loader`
+  that is inactive until the title is first tapped).
   `src/CMakeLists.txt` compiles the QML with `Qt5QuickCompiler`
   (`qtquick_compiler_add_resources`, falling back to `qt5_add_resources` as
   `bolide-settings` does); every file passes the Yocto `qmlcachegen`.
   Real launch time is not measured on the host. Startup audit: deferred are the
-  views of the modes that are not shown, the form with its handwriting keyboard
-  (and the VirtualKeyboard import), the detail, choice, confirm, date and time
+  views of the modes that are not shown, the form with its tap keyboard,
+  the detail, choice, confirm, date and time
   pages, and the quick-title chips (they live in the form). Still created for
   the first frame, all cheap: the labels (about 50 `qsTrId` strings), four
   `ConfigurationValue`s, `CalendarStyle`, `CalendarData` with its `AgendaModel`

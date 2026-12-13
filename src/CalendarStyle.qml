@@ -48,13 +48,38 @@ QtObject {
     readonly property color fieldFill: "#FFFFFF"
     readonly property color fieldText: "#2B2C2E"
     readonly property color switchOff: "#6B5A45"
+    readonly property color fieldHint: "#6F7072"
 
-    // Fonts (UiScale applies the text-size setting)
-    readonly property real fontTitle: UiScale.textPx(Dims.l(6.5))
-    readonly property real fontTime: UiScale.textPx(Dims.l(5.2))
-    readonly property real fontSmall: UiScale.textPx(Dims.l(4.8))
-    readonly property real fontHeader: UiScale.textPx(Dims.l(5.6))
-    readonly property real fontWheel: UiScale.textPx(Dims.l(6.5))
+    // On-screen keyboard (TapKeyboard). A pressed key turns opaque amber and
+    // is shown again, large and white, above the finger.
+    readonly property color keyFill: "#5B3A0E"
+    readonly property color keySpecialFill: "#3A2409"
+    readonly property color keyPressed: "#FFB74D"
+    readonly property color keyPressedText: "#2B2C2E"
+    readonly property color keyPreviewFill: "#FFFFFF"
+    readonly property color keyPreviewText: "#2B2C2E"
+
+    // Fonts (UiScale applies the text-size setting). Roughly twice the first
+    // version, which left most of every row empty: Title and Button are 2x,
+    // the others as large as their rows allow (see docs/CALENDAR.md).
+    //   fontButton  pills, chips, the mode button       (was 4.8 -> 9.6)
+    //   fontTitle   one-line headlines: the title field, wheels, choices (6.5 -> 13)
+    //   fontValue   text that may wrap to two lines     (6.5 -> 11.5)
+    //   fontHeader  page headings                       (5.6 -> 9)
+    //   fontTime    times, secondary lines              (5.2 -> 7.8)
+    //   fontSmall   captions, hour labels, locations    (4.8 -> 7.2)
+    // The text-size setting scales the fonts below, but only up to 1.25x:
+    // they are already about twice the first version, and the extra-large
+    // setting's 1.5x on top would not fit any row. Large and extra-large
+    // therefore look the same.
+    readonly property real textScale: Math.min(UiScale.textPx(100) / 100, 1.25)
+    readonly property real fontButton: Dims.l(9.6) * textScale
+    readonly property real fontTitle: Dims.l(13) * textScale
+    readonly property real fontValue: Dims.l(11.5) * textScale
+    readonly property real fontTime: Dims.l(7.8) * textScale
+    readonly property real fontSmall: Dims.l(7.2) * textScale
+    readonly property real fontHeader: Dims.l(9) * textScale
+    readonly property real fontWheel: Dims.l(13) * textScale
 
     // Round displays clip the corners, so lists keep a wider side inset.
     readonly property real inset: round ? Dims.w(13) : Dims.w(4)
@@ -82,8 +107,10 @@ QtObject {
     readonly property real tapSlop: Math.round(shortSide * 0.07)
 
     // A drawn pill sits inside its hit area, which reaches hitGap beyond it.
-    readonly property real pillHeight: Math.max(hitBar - 2 * hitGap, fontSmall * 2)
-    readonly property real pillPadding: Dims.l(3.5)
+    readonly property real pillHeight: Math.max(hitBar - 2 * hitGap, fontButton * 1.5)
+    // Labels run nearly edge to edge: the pill is rounded, so a small inset
+    // is enough.
+    readonly property real pillPadding: Dims.l(1.5)
     readonly property real barHeight: pillHeight + 2 * hitGap
     readonly property real topBarHeight: controlTop + barHeight
     // Gap under a bottom bar. On a round display the bar's lower corners must
@@ -95,8 +122,8 @@ QtObject {
     readonly property real barWidth: Math.max(round ? Dims.w(62) : Dims.w(100) - controlInset, 2 * hitMin)
     // The buttons of a bar sit in its two outer corners with a gap between
     // them (cancel left, confirm right), so a thumb never has to pick one of
-    // two neighbours. Each is at least hitMin wide and at most 40% of the bar.
-    readonly property real cornerWidth: Math.max(hitMin, Math.round(barWidth * 0.4))
+    // two neighbours. Each is at least hitMin wide and at most 42% of the bar.
+    readonly property real cornerWidth: Math.max(hitMin, Math.round(barWidth * 0.42))
     // Where a centred row of the given width first fits inside a round
     // display (its top edge is the widest-needed point).
     function chordTop(rowWidth) {
@@ -109,26 +136,30 @@ QtObject {
         var h = Math.min(half, r)
         return r - Math.sqrt(r * r - h * h)
     }
-    readonly property real rowGap: Dims.h(1.2)
-    readonly property real rowPadding: Dims.l(2.5)
+    readonly property real rowGap: Dims.h(0.8)
+    // Space above and below the text of a row, and beside it
+    readonly property real rowPadding: Dims.l(0.7)
+    // A long event title shrinks to this share of fontValue before it is elided
+    readonly property real minTitleScale: 0.72
+    readonly property real rowInset: Dims.l(2.2)
     readonly property real rowRadius: Dims.l(3)
     readonly property real markerWidth: Math.max(4, Dims.l(1.2))
-    readonly property real headerHeight: Math.max(fontHeader * 1.9, UiScale.controlPx(Dims.l(8)))
+    readonly property real headerHeight: Math.max(fontHeader * 1.5, UiScale.controlPx(Dims.l(8)))
     readonly property real iconSize: Math.max(24, Dims.l(6))
 
     // Day timeline
-    readonly property real hourHeight: Math.max(Dims.h(15), fontSmall * 2.8)
-    readonly property real hourLabelWidth: fontSmall * 3.4
-    readonly property real stripHeight: Math.max(fontSmall * 1.9, Dims.l(8))
+    readonly property real hourHeight: Math.max(Dims.h(15), fontSmall * 2.2)
+    readonly property real hourLabelWidth: fontSmall * 3
+    readonly property real stripHeight: Math.max(fontSmall * 1.45, Dims.l(8))
     readonly property real chipHeight: fontSmall * 1.5
 
     // Wheels
-    readonly property real wheelItemHeight: Math.max(fontWheel * 1.6, UiScale.controlPx(Dims.l(10)))
+    readonly property real wheelItemHeight: Math.max(fontWheel * 1.45, UiScale.controlPx(Dims.l(10)))
     readonly property real wheelHeight: wheelItemHeight * 3
 
     // Form
-    readonly property real fieldHeight: Math.max(UiScale.controlPx(Dims.l(11)), fontTitle * 1.8)
-    readonly property real formRowPadding: Dims.l(2.2)
+    readonly property real fieldHeight: Math.max(UiScale.controlPx(Dims.l(11)), fontTitle * 1.5)
+    readonly property real formRowPadding: Dims.l(0.8)
     readonly property real switchWidth: Math.max(UiScale.controlPx(Dims.l(14)), 56)
     readonly property real switchHeight: switchWidth * 0.55
 }

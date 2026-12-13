@@ -20,7 +20,8 @@ import org.asteroid.controls 1.0
 
 // One row of the event form: a small caption over the current value, or a
 // caption with an on/off switch. The switch is drawn here (opaque track and
-// knob, no animation) instead of using the stock control.
+// knob, no animation) instead of using the stock control. Its lines are
+// TightLabels, so the row is as high as the first version's (hit floor).
 Rectangle {
     id: row
 
@@ -31,7 +32,7 @@ Rectangle {
     property bool checked: false
     signal clicked()
 
-    height: Math.max(style.fieldHeight, style.hitBar, textColumn.height + 2 * style.formRowPadding)
+    height: Math.max(style.hitBar, textColumn.height + 2 * style.formRowPadding)
     radius: style.rowRadius
     color: touch.pressed ? style.buttonFillPressed : style.buttonFill
 
@@ -46,21 +47,27 @@ Rectangle {
             rightMargin: row.style.pillPadding
         }
 
-        Label {
+        // A switch row is one line, so its label is the big one
+        TightLabel {
             width: parent.width
             text: row.title
-            color: row.style.textPast
-            font.pixelSize: row.style.fontSmall
+            color: row.isSwitch ? row.style.text : row.style.textPast
+            font.pixelSize: row.isSwitch ? row.style.fontValue : row.style.fontSmall
+            minimumPixelSize: font.pixelSize * 0.6
+            fontSizeMode: Text.HorizontalFit
+            elide: Text.ElideRight
         }
 
-        Label {
+        // One line: a long value shrinks (to 60%) instead of wrapping, so the
+        // rows of the form keep one height.
+        TightLabel {
             visible: text !== ""
             width: parent.width
             text: row.value
             color: row.style.text
-            font.pixelSize: row.style.fontTitle
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
+            font.pixelSize: row.style.fontValue
+            minimumPixelSize: row.style.fontValue * 0.6
+            fontSizeMode: Text.HorizontalFit
             elide: Text.ElideRight
         }
     }

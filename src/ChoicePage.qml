@@ -43,6 +43,8 @@ Item {
         text: page.title
         color: page.style.accent
         font.pixelSize: page.style.fontHeader
+        minimumPixelSize: page.style.fontHeader * 0.6
+        fontSizeMode: Text.HorizontalFit
         font.bold: true
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
@@ -97,8 +99,8 @@ Item {
                 text: modelData.text
                 color: page.style.text
                 font.pixelSize: page.style.fontTitle
-                wrapMode: Text.Wrap
-                maximumLineCount: 2
+                minimumPixelSize: page.style.fontTitle * 0.5
+                fontSizeMode: Text.HorizontalFit
                 elide: Text.ElideRight
             }
 

@@ -25,6 +25,16 @@ approved spec `CALENDAR_SPEC.md` at the top of the tree.
 - **Add** (all modes): title, date, all day, start time, duration (15 min to
   3 h, default 30 min) and repeat (none, daily, weekly, every 2 weeks, monthly,
   yearly) with an optional end date.
+- The title is typed on a real on-screen tap keyboard (`TapKeyboard.qml`) that
+  takes the whole page: the text so far, with a caret, in a large field at the
+  top, then QWERTY (a capital for the first letter, a Shift key), a "123" page
+  with digits and symbols, space, backspace (hold to repeat) and an OK check.
+  A pressed key turns the accent colour and a preview bubble shows it above the
+  finger. The one-tap quick titles (Meeting, Call, ...) stay on the form.
+- Text is about twice the size of the first version (see `docs/CALENDAR.md`,
+  "Text size") and the rows keep their height: event and form rows are two
+  tight lines (`TightLabel.qml`) and at most 10 % taller than before at the
+  standard text size.
 - Controls are large (at least about 24 % x 20 % of the shorter display side)
   and sit in the bottom corners: Today left and Add right in the views, Cancel
   left and OK right (Delete left and Edit right in the detail) on every form
@@ -46,6 +56,8 @@ src/
   EventDetail.qml  EventForm.qml  FormRow.qml  ChoicePage.qml  ConfirmPage.qml
   DatePage.qml  TimePage.qml  WheelPicker.qml  ModeBar.qml  BottomBar.qml
   ActionBar.qml  PillButton.qml  TapArea.qml  DayHeader.qml  EmptyNote.qml
+  TapKeyboard.qml  KeyArrow.qml     the title keyboard (reusable, see below)
+  TightLabel.qml                    one-line Label with a tight, non-clipping box
   CalendarStyle.qml
   main.cpp, CMakeLists.txt, resources.qrc     as upstream asteroid-calendar
 tests/
@@ -63,7 +75,11 @@ it is tested with node. The QML only renders and wires it.
 
 No `Timer`, animation, `Behavior`, canvas, shader, worker, network, polling or
 `Qt.callLater` in `src/*.qml`, and no imperative `.connect()` outside
-`main.qml`; `tests/run.sh lint` fails otherwise. The clock is refreshed by a
+`main.qml`; `tests/run.sh lint` fails otherwise. The one exception is the
+Backspace repeat in `TapKeyboard.qml`: a single `Timer` bound to
+`running: visible && a backspace press is down`, so it exists only while that
+key is held (the lint allows one `Timer`, in that file only, and still forbids
+`running: true`). The clock is refreshed by a
 binding on `Qt.application.state` when the app comes back to the foreground.
 The app touches neither the display, the wake path, MCE nor powerd, and adds
 nothing to the shell's startup path.
@@ -88,7 +104,8 @@ any Qt warning (a "Binding loop" included); the Qt 5.15 "Implicitly defined
 onFoo" deprecation lines from `Connections` are filtered, because the code
 targets Qt 5.12. No browser.
 
-Last run: node 37/37, QML 67/67 (65 tests), lint ok.
+Last run: node 37/37, QML 78/78 (76 tests), lint ok; `qmllint` and the Qt 5.15
+`qmlcachegen` run clean over every `src/*.qml` (not part of `run.sh`).
 
 ## Integration (for the parent session)
 
@@ -124,15 +141,32 @@ stubbed):
 - logic: dates, DST, grouping, caps, windows, layout, form, plugin writes,
   deep-link parsing (node);
 - the three modes, mode switch, Add/Edit/Delete including the recurrence scope
-  pages, the deep link, layout at 320 x 360 and 454 x 454 at three text sizes,
-  no overflow, no timers, bounded List window, entry and block caps, no growth
-  in live items or `AgendaModel`s across repeated mode switches, day
-  navigation and page open/close.
+  pages, the deep link, layout at 320 x 360 and 454 x 454 at standard and
+  extra-large text, no overflow, no timers while idle (the Backspace repeat runs
+  only while the key is held), bounded List window, entry and block caps, no
+  growth in live items or `AgendaModel`s across repeated mode switches, day
+  navigation and page open/close;
+- the tap keyboard: keys type letters, digits, symbols, space and backspace;
+  Shift and the automatic capital; the typed title is shown live with a
+  caret; every key lies outside the left/top 36 px band and inside the round
+  display; a pressed key is highlighted and previewed; the keyboard is not built
+  until the title is tapped and is destroyed with the form;
+- the text sizes against the old ones, event and form rows against the
+  "at most 10 % taller" bound with their glyph ink inside the row (Open Sans
+  metrics) and clear of the neighbouring line, and long unbroken titles and
+  locations in every view at four sizes.
 
 Not verified:
 
 - anything on a real watch: no BitBake build, install, touch, wake time or
-  memory measurement; the Qt 5.12 runtime;
+  memory measurement; the Qt 5.12 runtime (the host runs Qt 5.15) and the
+  Yocto `qmlcachegen` build;
+- how the keyboard feels and how fast it answers under a real finger, and
+  whether 24 px wide letter keys are comfortable;
+- real Open Sans line heights (the host uses DejaVu, about 1.17 against about
+  1.36), so vertical fit is checked with a conservative 1.4 line height;
+- the real shell `BorderGestureArea` (the keys avoid the 36 px band by
+  geometry only);
 - the real `nemo-qml-plugin-calendar`, mkcal and `calendardataservice`
   (checked in source only), including the one blocking call in "This event
   only" on a series and monthly repeats on days 29 to 31;

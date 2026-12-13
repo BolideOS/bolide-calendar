@@ -88,9 +88,7 @@ Application {
         errorUntil: tr(qsTrId("id-cal-error-until"), "id-cal-error-until", "Repeat ends before the event"),
         //% "Event changed, cannot save"
         errorChanged: tr(qsTrId("id-cal-error-changed"), "id-cal-error-changed", "Event changed, cannot save"),
-        //% "Write the title with your finger, then tap the check mark"
-        writeHint: tr(qsTrId("id-cal-write-hint"), "id-cal-write-hint", "Write the title with your finger, then tap the check mark"),
-        // One tap sets the title, so the keyboard is optional
+        // One tap sets the title, so typing is optional
         quickTitles: [
             //% "Meeting"
             tr(qsTrId("id-cal-quick-meeting"), "id-cal-quick-meeting", "Meeting"),
@@ -302,8 +300,8 @@ Application {
     }
 
     // The form, detail, choice and picker pages are compiled when they are
-    // first opened, not with the Calendar: the form alone pulls in the
-    // handwriting keyboard, and the first frame needs none of them. A page
+    // first opened, not with the Calendar: the form alone pulls in the tap
+    // keyboard, and the first frame needs none of them. A page
     // type is loaded once and kept for the life of the app.
     property var pageComponents: ({})
 

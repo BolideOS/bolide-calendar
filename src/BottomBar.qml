@@ -50,6 +50,7 @@ Item {
             style: bar.style
             width: bar.style.cornerWidth
             shapeWidth: width
+            fitText: true
             anchors.left: parent.left
             text: bar.todayText
             onClicked: bar.todayClicked()

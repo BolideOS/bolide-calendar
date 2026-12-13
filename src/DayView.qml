@@ -98,12 +98,12 @@ Item {
             x: areaX + b.col * w + 1,
             y: b.startMin / 60 * style.hourHeight + 1,
             width: w - 2,
-            height: Math.max((b.visualEnd - b.startMin) / 60 * style.hourHeight - 2, style.fontSmall * 1.4)
+            height: Math.max((b.visualEnd - b.startMin) / 60 * style.hourHeight - 2, style.fontSmall * 1.5)
         }
     }
 
     function chipRect(c) {
-        var w = style.fontSmall * 2.8
+        var w = style.fontSmall * 2.4
         return {
             x: timeline.width - w - 1,
             y: c.startMin / 60 * style.hourHeight + 1,
@@ -255,7 +255,7 @@ Item {
                 verticalAlignment: Text.AlignVCenter
                 text: allDay.entry ? allDay.entry.title + (allDay.more > 0 ? "  +" + allDay.more : "") : ""
                 color: view.style.accent
-                font.pixelSize: view.style.fontSmall
+                font.pixelSize: view.style.fontButton
                 elide: Text.ElideRight
             }
         }
@@ -334,6 +334,8 @@ Item {
                         text: view.hourText(index)
                         color: view.style.textPast
                         font.pixelSize: view.style.fontSmall
+                        minimumPixelSize: view.style.fontSmall * 0.6
+                        fontSizeMode: Text.HorizontalFit
                         elide: Text.ElideNone
                     }
                 }
@@ -354,6 +356,15 @@ Item {
                     color: past ? view.style.blockPastFill : view.style.blockFill
 
                     Column {
+                        id: blockText
+
+                        // A line is about 1.4 fonts high; only whole lines are
+                        // shown, so no line is cut in half.
+                        readonly property real lineHeight: view.style.fontSmall * 1.4
+                        readonly property bool showTime: height >= lineHeight * 2.2
+                        readonly property int titleLines: Math.max(1, Math.min(2,
+                            Math.floor(height / lineHeight) - (showTime ? 1 : 0)))
+
                         anchors {
                             fill: parent
                             leftMargin: Dims.l(1.5)
@@ -368,16 +379,17 @@ Item {
                             color: view.style.text
                             font.pixelSize: view.style.fontSmall
                             elide: Text.ElideRight
-                            maximumLineCount: 2
-                            wrapMode: Text.Wrap
+                            maximumLineCount: blockText.titleLines
+                            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                         }
 
                         Label {
-                            visible: parent.height > view.style.fontSmall * 3.4
+                            visible: blockText.showTime
                             width: parent.width
                             text: Logic.formatTime(modelData.entry.start, view.use12h)
                             color: view.style.text
                             font.pixelSize: view.style.fontSmall
+                            elide: Text.ElideRight
                         }
                     }
                 }

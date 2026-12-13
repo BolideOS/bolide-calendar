@@ -19,12 +19,22 @@ run_node() {
 }
 
 # No timers, animations or other idle work anywhere in the app, and no
-# transparency: foreground is always fully opaque.
+# transparency: foreground is always fully opaque. The one Timer allowed is the
+# Backspace repeat of TapKeyboard.qml, which runs only while the key is held
+# (a literal `running: true` is forbidden below, so it must be bound).
 run_lint() {
     bad=0
-    if grep -nE '^\s*(Timer|[A-Za-z]*Animation|Behavior|Transition|ParticleSystem|Canvas|ShaderEffect|WorkerScript)\b' \
+    if grep -nE '^\s*([A-Za-z]*Animation|Behavior|Transition|ParticleSystem|Canvas|ShaderEffect|WorkerScript)\b' \
         "$BASE"/src/*.qml; then
         echo "lint: forbidden idle-work element in src/*.qml" >&2
+        bad=1
+    fi
+    if grep -nE '^\s*Timer\b' "$BASE"/src/*.qml | grep -v '/TapKeyboard\.qml:'; then
+        echo "lint: Timer outside TapKeyboard.qml" >&2
+        bad=1
+    fi
+    if [ "$(grep -cE '^\s*Timer\b' "$BASE/src/TapKeyboard.qml")" -gt 1 ]; then
+        echo "lint: more than one Timer in TapKeyboard.qml" >&2
         bad=1
     fi
     # Signal connections are made declaratively (Connections, on<Signal>) so

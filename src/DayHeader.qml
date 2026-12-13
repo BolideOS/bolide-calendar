@@ -38,6 +38,9 @@ Item {
         text: header.text
         color: header.today ? header.style.accent : header.style.text
         font.pixelSize: header.style.fontHeader
+        minimumPixelSize: header.style.fontHeader * 0.6
+        fontSizeMode: Text.HorizontalFit
+        elide: Text.ElideRight
         font.bold: true
     }
 }

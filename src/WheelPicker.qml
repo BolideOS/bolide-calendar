@@ -78,6 +78,8 @@ Item {
                 text: modelData
                 color: wheel.style.text
                 font.pixelSize: wheel.style.fontWheel
+                minimumPixelSize: wheel.style.fontWheel * 0.5
+                fontSizeMode: Text.HorizontalFit
                 elide: Text.ElideNone
             }
 

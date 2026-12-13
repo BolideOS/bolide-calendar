@@ -76,21 +76,23 @@ Item {
             visible: pill.text !== ""
             text: pill.text
             color: pill.contentColor
-            font.pixelSize: pill.style.fontSmall
-            minimumPixelSize: pill.style.fontSmall * 0.6
+            font.pixelSize: pill.style.fontButton
+            minimumPixelSize: pill.style.fontButton * 0.5
             fontSizeMode: pill.fitText ? Text.HorizontalFit : Text.FixedSize
             horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideNone
+            elide: pill.fitText ? Text.ElideRight : Text.ElideNone
             anchors.verticalCenter: parent.verticalCenter
         }
 
         // A label that may not outgrow its fixed-width pill shrinks to fit,
         // so a long translation or large text never spills out of the pill.
+        // The icon, when there is one, takes its share first.
         Binding {
             when: pill.fitText
             target: label
             property: "width"
-            value: Math.max(0, shape.width - 2 * pill.style.pillPadding)
+            value: Math.max(0, shape.width - 2 * pill.style.pillPadding
+                            - (pill.iconName !== "" ? shape.height * 0.5 + content.spacing : 0))
         }
     }
 

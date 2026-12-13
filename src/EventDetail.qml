@@ -67,7 +67,7 @@ Item {
             id: column
 
             width: flick.width
-            spacing: Dims.h(1.5)
+            spacing: Dims.h(0.8)
 
             Label {
                 objectName: "detailTitle"
@@ -75,9 +75,9 @@ Item {
                 width: parent.width
                 text: page.entry.title
                 color: page.style.text
-                font.pixelSize: page.style.fontTitle * 1.15
+                font.pixelSize: page.style.fontTitle
                 font.bold: true
-                wrapMode: Text.Wrap
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             }
 
             Label {
@@ -96,7 +96,7 @@ Item {
                 width: parent.width
                 text: page.when.time
                 color: page.style.text
-                font.pixelSize: page.style.fontTitle
+                font.pixelSize: page.style.fontValue
                 wrapMode: Text.Wrap
             }
 
@@ -119,7 +119,7 @@ Item {
                 text: page.entry.location
                 color: page.style.textPast
                 font.pixelSize: page.style.fontTime
-                wrapMode: Text.Wrap
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             }
         }
     }

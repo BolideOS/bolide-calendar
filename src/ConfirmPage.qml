@@ -40,6 +40,8 @@ Item {
         text: page.title
         color: page.style.accent
         font.pixelSize: page.style.fontHeader
+        minimumPixelSize: page.style.fontHeader * 0.6
+        fontSizeMode: Text.HorizontalFit
         font.bold: true
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
@@ -56,9 +58,9 @@ Item {
 
         text: page.message
         color: page.style.text
-        font.pixelSize: page.style.fontTitle
+        font.pixelSize: page.style.fontValue
         horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.Wrap
+        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         maximumLineCount: 4
         elide: Text.ElideRight
         width: page.style.round ? page.width * 0.6 : page.width - 2 * page.style.inset

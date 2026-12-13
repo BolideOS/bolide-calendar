@@ -218,10 +218,5 @@
         <source>View</source>
         <translation>View</translation>
     </message>
-    <message id="id-cal-write-hint">
-        <location filename="../src/main.qml" line="92"/>
-        <source>Write the title with your finger, then tap the check mark</source>
-        <translation>Write the title with your finger, then tap the check mark</translation>
-    </message>
 </context>
 </TS>

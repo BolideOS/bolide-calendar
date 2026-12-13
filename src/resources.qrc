@@ -16,11 +16,14 @@
         <file>EventList.qml</file>
         <file>EventRow.qml</file>
         <file>FormRow.qml</file>
+        <file>KeyArrow.qml</file>
         <file>ListModeView.qml</file>
         <file>ModeBar.qml</file>
         <file>ModeHost.qml</file>
         <file>PillButton.qml</file>
         <file>TapArea.qml</file>
+        <file>TapKeyboard.qml</file>
+        <file>TightLabel.qml</file>
         <file>TimePage.qml</file>
         <file>UpNextView.qml</file>
         <file>WheelPicker.qml</file>

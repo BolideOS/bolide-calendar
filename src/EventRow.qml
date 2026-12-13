@@ -19,9 +19,12 @@ import QtQuick 2.12
 import org.asteroid.controls 1.0
 import "CalendarLogic.js" as Logic
 
-// One event: time over title over location. The current or next event gets
-// an accent marker and a stronger fill; events that have ended keep the same
-// opaque text but in the neutral past colour.
+// One event: the title over a line with the time and, beside it, the location.
+// Two tight lines (TightLabel) keep the row about as high as the first version,
+// whose text was half this size. The title is one line: a long one shrinks to
+// minTitleScale, then is elided. The current or next event gets an accent
+// marker and a stronger fill; events that have ended keep the same opaque text
+// but in the neutral past colour.
 Rectangle {
     id: row
 
@@ -41,7 +44,7 @@ Rectangle {
         width: row.style.markerWidth
         height: row.height - 2 * row.style.rowPadding
         radius: width / 2
-        x: row.style.rowPadding / 2
+        x: row.style.rowInset / 2
         anchors.verticalCenter: parent.verticalCenter
         color: row.style.accent
     }
@@ -49,34 +52,50 @@ Rectangle {
     Column {
         id: column
 
-        x: row.style.rowPadding + (row.emphasised ? row.style.markerWidth : 0)
-        y: row.style.rowPadding
-        width: row.width - x - row.style.rowPadding
-        spacing: Dims.h(0.4)
+        x: row.style.rowInset + (row.emphasised ? row.style.markerWidth : 0)
+        y: (row.height - height) / 2
+        width: row.width - x - row.style.rowInset
 
-        Label {
-            width: parent.width
-            text: row.item.time
-            color: row.emphasised ? row.style.accent : (row.past ? row.style.textPast : row.style.text)
-            font.pixelSize: row.style.fontTime
-        }
-
-        Label {
+        TightLabel {
+            objectName: "rowTitle"
             width: parent.width
             text: row.item.entry.title
             color: row.past ? row.style.textPast : row.style.text
-            font.pixelSize: row.style.fontTitle
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
+            font.pixelSize: row.style.fontValue
+            minimumPixelSize: font.pixelSize * row.style.minTitleScale
+            fontSizeMode: Text.HorizontalFit
             elide: Text.ElideRight
         }
 
-        Label {
-            visible: text !== ""
+        Item {
+            id: detail
+
             width: parent.width
-            text: row.item.entry.location
-            color: row.style.textPast
-            font.pixelSize: row.style.fontSmall
+            height: timeLabel.height
+
+            TightLabel {
+                id: timeLabel
+
+                objectName: "rowTime"
+                width: Math.min(implicitWidth, detail.width)
+                text: row.item.time
+                color: row.emphasised ? row.style.accent : (row.past ? row.style.textPast : row.style.text)
+                font.pixelSize: row.style.fontTime
+                lineBox: 1.08
+            }
+
+            // Whatever room the time leaves; too little to read is not shown
+            // (the location is in the detail page).
+            TightLabel {
+                objectName: "rowLocation"
+                x: timeLabel.width + row.style.fontSmall * 0.6
+                width: detail.width - x
+                anchors.verticalCenter: timeLabel.verticalCenter
+                visible: text !== "" && width >= row.style.fontSmall * 3
+                text: row.item.entry.location
+                color: row.style.textPast
+                font.pixelSize: row.style.fontSmall
+            }
         }
     }
 

@@ -196,9 +196,12 @@ TestCase {
         var list = find(cal, "eventList")
         tryCompare(list, "count", 3)
         var rows = eventRows(list)
-        compare(rows.length, 2)
+        verify(rows.length >= 1)
         compare(rows[0].rowItem.entry.title, "Dentist")
-        compare(rows[1].rowItem.entry.location, "Club")
+        // Rows are tall now; the second one may sit below the fold
+        var gym = eventRowTitled(list, "Gym")
+        verify(gym !== null)
+        compare(gym.rowItem.entry.location, "Club")
     }
 
     // ---- mode switching ------------------------------------------------
@@ -265,7 +268,7 @@ TestCase {
         compare(field.text, "Dentist")
         verify(find(top(), "repeatRow").visible)
         verify(!find(top(), "untilRow").visible)
-        field.text = "Dentist 2"
+        top().change({ title: "Dentist 2" })
         click(find(top(), "rightButton"))
         compare(depth(), 0)
         compare(opsNamed("createModification").length, 1)
@@ -295,7 +298,7 @@ TestCase {
         click(find(top(), "rightButton"))
         compare(depth(), 2)
         var page = top()
-        find(page, "titleField").text = "Dentist 2"
+        page.change({ title: "Dentist 2" })
         Calendar.store = []
         Calendar.changed()
         click(find(page, "rightButton"))
@@ -307,7 +310,7 @@ TestCase {
         compare(opsNamed("save").length, 0)
         compare(opsNamed("createModification").length, 0)
         // Editing clears the message; saving again brings it back.
-        find(page, "titleField").text = "Dentist 3"
+        page.change({ title: "Dentist 3" })
         verify(!find(page, "errorLabel").visible)
         click(find(page, "rightButton"))
         compare(depth(), 2)
@@ -331,7 +334,7 @@ TestCase {
         verify(find(top(), "titleField") !== null)
         verify(!find(top(), "repeatRow").visible)
         verify(!find(top(), "untilRow").visible)
-        find(top(), "titleField").text = "Standup (moved)"
+        top().change({ title: "Standup (moved)" })
         click(find(top(), "rightButton"))
         compare(depth(), 0)
         compare(opsNamed("createModificationOccurrence").length, 1)
@@ -470,7 +473,7 @@ TestCase {
         verify(find(top(), "errorLabel").visible)
         compare(find(top(), "errorLabel").text, "Enter a title")
         compare(opsNamed("createNewEvent").length, 0)
-        field.text = "Lunch"
+        top().change({ title: "Lunch" })
         verify(!find(top(), "errorLabel").visible)
         click(find(top(), "repeatRow"))
         pickChoice(2)
@@ -512,7 +515,7 @@ TestCase {
     function test_add_all_day_writes_midnight_span() {
         make(454, 454, true)
         click(find(cal, "addButton"))
-        find(top(), "titleField").text = "Holiday"
+        top().change({ title: "Holiday" })
         click(find(top(), "allDayRow"))
         click(find(top(), "rightButton"))
         compare(depth(), 0)
@@ -530,7 +533,7 @@ TestCase {
         click(find(host, "nextDay"))
         click(find(host, "addButton"))
         compare(depth(), 1)
-        find(top(), "titleField").text = "Tomorrow thing"
+        top().change({ title: "Tomorrow thing" })
         click(find(top(), "rightButton"))
         var start = opsNamed("setStartTime")[0].value
         compare(Qt.formatDate(start, "yyyy-MM-dd"), dayKeyOf(1))
@@ -1143,7 +1146,216 @@ TestCase {
         }
     }
 
-    // ---- the shell's edge band --------------------------------------------
+    // ---- text size -----------------------------------------------------
+
+    // Every visible text must fit the box it was given: one that is wider
+    // (and neither wraps nor elides) spills into its neighbour or off the
+    // display. Returns how many texts were checked.
+    function checkTextFits(page, label) {
+        settle(page)
+        var bad = []
+        var n = 0
+        var stack = [page]
+        while (stack.length > 0) {
+            var item = stack.pop()
+            for (var i = 0; i < item.children.length; i++)
+                stack.push(item.children[i])
+            if (item.contentWidth === undefined || item.elide === undefined || !item.visible
+                    || item.text === "" || item.width <= 0)
+                continue
+            n++
+            if (item.contentWidth > item.width + 1)
+                bad.push("'" + item.text + "' is " + Math.round(item.contentWidth) + " px in a "
+                         + Math.round(item.width) + " px box")
+        }
+        verify(bad.length === 0, label + ": " + bad.join("; "))
+        return n
+    }
+
+    // The first version of the Calendar used text about half this size and left
+    // most of every row empty. Each font is held to a least ratio of its old
+    // size (percent of the shorter side), and every row to the line it holds.
+    function test_the_text_is_about_twice_the_old_size_and_every_row_holds_it() {
+        var all = sizes()
+        for (var s = 0; s < all.length; s++) {
+            var d = all[s]
+            var label = d.w + "x" + d.h + (d.round ? " round " : " ") + d.text
+            Calendar.reset()
+            addEvent("a", "Dentist", 1, 10, 30, { location: "Club" })
+            addEvent("b", "Gym", 1, 18, 60)
+            setScale(d.text)
+            make(d.w, d.h, d.round)
+            var style = find(cal, "modeHost").style
+            var u = Math.min(d.w, d.h) / 100
+            // [font, old size in percent of the shorter side, least ratio to it]
+            var fonts = [["fontButton", 4.8, 1.95], ["fontTitle", 6.5, 1.95], ["fontWheel", 6.5, 1.95],
+                         ["fontValue", 6.5, 1.7], ["fontHeader", 5.6, 1.55],
+                         ["fontTime", 5.2, 1.45], ["fontSmall", 4.8, 1.45]]
+            var f
+            for (f = 0; f < fonts.length; f++) {
+                var ratio = style[fonts[f][0]] / (fonts[f][1] * u)
+                verify(ratio >= fonts[f][2], label + ": " + fonts[f][0] + " is only " + ratio.toFixed(2)
+                       + "x the old size (least " + fonts[f][2] + ")")
+            }
+            // A line is about 1.4 fonts high (Open Sans; the host's DejaVu 1.17)
+            var holders = [["pill", style.fontButton, style.pillHeight],
+                           ["title field", style.fontTitle, style.fieldHeight],
+                           ["wheel row", style.fontWheel, style.wheelItemHeight],
+                           ["heading", style.fontHeader, style.headerHeight],
+                           ["week strip", style.fontSmall, style.stripHeight],
+                           ["+N chip", style.fontSmall, style.chipHeight],
+                           ["hour", style.fontSmall, style.hourHeight]]
+            for (f = 0; f < holders.length; f++)
+                verify(holders[f][1] * 1.4 <= holders[f][2] + 0.5, label + ": a " + holders[f][0] + " of "
+                       + Math.round(holders[f][2]) + " px cannot hold a " + Math.round(holders[f][1]) + " px line")
+            cleanup()
+        }
+    }
+
+    // Open Sans, the watch's font: its line box is 1.362 font sizes, with the
+    // baseline 1.069 below the top; glyphs reach 0.76 above the baseline
+    // (ascenders; 0.93 for accented capitals) and 0.24 below it.
+    function inkOf(item, row) {
+        var px = item.font.pixelSize
+        var centre = item.mapToItem(row, 0, 0).y + item.topPadding
+                + (item.height - item.topPadding - item.bottomPadding) / 2
+        var baseline = centre + (1.069 - 0.293) / 2 * px
+        var accented = /[ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜ]/.test(item.text)
+        return { top: baseline - (accented ? 0.93 : 0.76) * px, ascender: baseline - 0.76 * px, bottom: baseline + 0.24 * px }
+    }
+
+    // Every one-line text of a row (TightLabel), top to bottom.
+    function rowLines(row) {
+        var out = []
+        var stack = [row]
+        while (stack.length > 0) {
+            var item = stack.pop()
+            for (var i = 0; i < item.children.length; i++)
+                stack.push(item.children[i])
+            if (item.lineBox !== undefined && item.visible && item.text !== "")
+                out.push(item)
+        }
+        out.sort(function (a, b) { return a.mapToItem(row, 0, 0).y - b.mapToItem(row, 0, 0).y })
+        return out
+    }
+
+    // The text may be set tight, but its glyphs must stay inside the row and
+    // clear of the line above (a TightLabel does not clip them).
+    function checkRowInk(row, label) {
+        var lines = rowLines(row)
+        verify(lines.length >= 2, label + ": only " + lines.length + " lines")
+        for (var i = 0; i < lines.length; i++) {
+            var ink = inkOf(lines[i], row)
+            verify(ink.top >= -1 && ink.bottom <= row.height + 1,
+                   label + ": '" + lines[i].text + "' ink " + ink.top.toFixed(1) + ".." + ink.bottom.toFixed(1) + " in a " + row.height.toFixed(1) + " px row")
+            for (var j = 0; j < i; j++) {
+                var upper = lines[j]
+                // Only a line that starts below the other is stacked on it
+                if (lines[i].mapToItem(row, 0, 0).y < upper.mapToItem(row, 0, 0).y + upper.height - 0.5)
+                    continue
+                verify(ink.ascender >= inkOf(upper, row).bottom - 0.5,
+                       label + ": '" + lines[i].text + "' touches '" + upper.text + "'")
+            }
+        }
+    }
+
+    // The first version's rows were the hit floor (hitBar) or the three small
+    // lines of an event, and the text is now about twice as big. A row must
+    // still be at most 10% taller than the old one, which was never lower than
+    // the floor: two tight lines (title; time and location) and one for a
+    // form value over its caption.
+    function test_rows_are_at_most_ten_percent_taller_than_before_with_the_bigger_text() {
+        var all = sizes()
+        for (var s = 0; s < all.length; s++) {
+            var d = all[s]
+            var label = d.w + "x" + d.h + (d.round ? " round " : " ") + d.text
+            Calendar.reset()
+            addEvent("a", "Dentist", 1, 10, 30, { location: "Club" })
+            addEvent("b", "Gym with a very long name that cannot fit", 1, 18, 60)
+            addEvent("c", "Ärzte Überstunden", 2, 9, 30, { location: "Somewhere far away 12" })
+            setScale(d.text)
+            make(d.w, d.h, d.round)
+            var style = find(cal, "modeHost").style
+            // The old rows grew with the text setting too (1.5x at extra-large), so
+            // the allowance scales with the text size above standard.
+            var hitBar = style.hitBar
+            var cap = (1.1 * hitBar + 1) * Math.max(1, style.textScale)
+            var modes = ["list", "upnext"]
+            for (var m = 0; m < modes.length; m++) {
+                modeValue().value = modes[m]
+                tryCompare(find(cal, "modeHost"), "mode", modes[m])
+                var list = find(cal, "eventList")
+                tryVerify(function () { return eventRows(list).length > 0 })
+                var rows = eventRows(list)
+                for (var f = 0; f < rows.length; f++) {
+                    verify(rows[f].height >= style.hitBar, label + " " + modes[m] + ": row below the hit floor")
+                    verify(rows[f].height <= cap, label + " " + modes[m] + ": row '" + rows[f].rowItem.entry.title + "' is "
+                           + rows[f].height.toFixed(1) + " px, over " + cap.toFixed(1))
+                    checkRowInk(rows[f].item, label + " " + modes[m])
+                    // One height for every event row at one size
+                    compare(rows[f].height, rows[0].height)
+                }
+            }
+            cleanup()
+            var page = openNewForm(d.w, d.h, d.round)
+            var names = ["dateRow", "startRow", "durationRow", "repeatRow"]
+            for (var n = 0; n < names.length; n++) {
+                var fr = find(page, names[n])
+                verify(fr !== null, label + ": " + names[n])
+                verify(fr.height >= hitBar && fr.height <= cap,
+                       label + ": " + names[n] + " is " + fr.height.toFixed(1) + " px, allowed " + hitBar.toFixed(1) + ".." + cap.toFixed(1))
+                checkRowInk(fr, label + " " + names[n])
+            }
+            cleanup()
+        }
+    }
+
+    function test_no_text_overflows_its_box_on_any_page_at_any_size() {
+        var checked = 0
+        walkPages(function (page, d, label) { checked += checkTextFits(page, label) })
+        verify(checked > 100, "only " + checked + " texts were checked")
+    }
+
+    // A title with no space in it is the worst case for wrapping.
+    function test_a_long_unbroken_title_is_wrapped_elided_or_fitted_at_every_size() {
+        var longTitle = "Supercalifragilisticexpialidocious_annual_general_meeting_of_all_the_shareholders"
+        var all = sizes()
+        for (var s = 0; s < all.length; s++) {
+            var d = all[s]
+            var label = d.w + "x" + d.h + (d.round ? " round " : " ") + d.text
+            Calendar.reset()
+            addEvent("l", longTitle, 0, 10, 30, { location: longTitle })
+            addEvent("h", longTitle, 0, 0, 1440, { allDay: true })
+            setScale(d.text)
+            make(d.w, d.h, d.round)
+            var host = find(cal, "modeHost")
+            var modes = ["list", "day", "upnext"]
+            for (var m = 0; m < modes.length; m++) {
+                modeValue().value = modes[m]
+                tryCompare(host, "mode", modes[m])
+                wait(30)
+                verify(checkTextFits(host, label + " " + modes[m]) > 0)
+                overflow(host, d.w, d.h, label + " " + modes[m])
+            }
+            modeValue().value = "list"
+            tryCompare(host, "mode", "list")
+            wait(30)
+            var row = eventRowTitled(find(host, "eventList"), "Supercal")
+            verify(row !== null, label + ": long row")
+            click(row.item)
+            compare(depth(), 1)
+            verify(checkTextFits(top(), label + " detail") > 0)
+            overflow(top(), d.w, d.h, label + " detail")
+            click(find(top(), "rightButton"))
+            if (find(top(), "choiceList") !== null)
+                pickChoice(1)
+            compare(find(top(), "titleText").text, longTitle)
+            verify(checkTextFits(top(), label + " form") > 0)
+            overflow(top(), d.w, d.h, label + " form")
+            cleanup()
+        }
+    }
+
 
     // What a control can see of itself: its rectangle on the display, cut to
     // every clipping ancestor.
@@ -1439,27 +1651,33 @@ TestCase {
         cleanup()
     }
 
-    // The stock field only takes a tap over its own text line, and ours is
-    // taller; a tap on the lower part of the box must still focus it.
-    function test_a_tap_anywhere_in_the_title_box_focuses_it() {
+    // The title box only shows the text; a tap anywhere on it, also on its
+    // lower part, opens the keyboard. The keyboard is not built before that.
+    function test_a_tap_anywhere_in_the_title_box_opens_the_keyboard() {
         make(320, 360, false)
         click(find(cal, "addButton"))
         compare(depth(), 1)
         var page = top()
         var field = find(page, "titleField")
-        var input = find(field, "input")
-        verify(field.height > input.height + 12, "the box is taller than its text line")
-        compare(field.activeFocus, false)
-        // Well below the text line, inside the visible box.
+        var loader = find(page, "keyboardLoader")
+        compare(page.typing, false)
+        compare(loader.active, false, "no keyboard until the title is tapped")
+        verify(find(page, "tapKeyboard") === null)
+        verify(find(page, "formFlick").visible)
+        // The tap must start well inside the visible box, near its lower edge.
         settle(field)
         mouseClick(field, field.width / 2, field.height - 3)
-        compare(field.activeFocus, true)
-        compare(input.activeFocus, true)
-        // A tap on the text line still reaches the input.
-        page.forceActiveFocus()
-        compare(input.activeFocus, false)
-        mouseClick(input, 4, input.height / 2)
-        compare(input.activeFocus, true)
+        compare(page.typing, true)
+        compare(loader.active, true)
+        var board = find(page, "tapKeyboard")
+        verify(board !== null && board.visible)
+        verify(!find(page, "formFlick").visible, "the form gives way to the keys")
+        verify(!find(page, "rightButton").visible)
+        // OK closes the keyboard and the form is back.
+        click(find(board, "key_ok"))
+        compare(page.typing, false)
+        verify(find(page, "formFlick").visible)
+        verify(find(page, "rightButton").visible)
         // The rows below the field are not affected.
         click(find(page, "repeatRow"))
         compare(depth(), 2)
@@ -1487,8 +1705,7 @@ TestCase {
         return null
     }
 
-    // The stock handwriting panel is slow to appear and shows no hint, so a
-    // title can be set with one tap and no writing at all.
+    // A title can be set with one tap and no typing at all.
     function test_a_quick_title_sets_the_title_in_one_tap() {
         var page = openNewForm(320, 360, false)
         var quick = find(page, "quickTitles")
@@ -1501,10 +1718,10 @@ TestCase {
             compare(chip.text, names[i])
         }
         compare(find(quick, "quickTitle" + names.length), null)
-        // Typing a title hides them (they are never greyed), clearing it brings them back.
-        field.text = "x"
+        // A title hides them (they are never greyed), clearing it brings them back.
+        page.change({ title: "x" })
         verify(!quick.visible)
-        field.text = ""
+        page.change({ title: "" })
         verify(quick.visible)
         click(find(quick, "quickTitle2"))
         compare(page.form.title, "Lunch")
@@ -1563,68 +1780,386 @@ TestCase {
                 compare(page.form.title, chip.text, label)
                 compare(field.text, chip.text, label)
                 page.change({ title: "" })
-                field.text = ""
                 verify(quick.visible, label)
             }
             cleanup()
         }
     }
 
-    // The stock panel only dims the form and shows a check button. The hint
-    // card above it (z) is opaque, inside the display, takes no touches and
-    // is there only while the keyboard is.
-    function test_a_hint_above_the_keyboard_says_how_to_write() {
+    // ---- the tap keyboard ----------------------------------------------------
+
+    // Opens a new form and taps its title; returns the keyboard.
+    function openKeyboard(w, h, round) {
+        var page = openNewForm(w, h, round)
+        click(find(page, "titleHit"))
+        compare(page.typing, true)
+        var board = find(page, "tapKeyboard")
+        verify(board !== null && board.visible)
+        settle(board)
+        return board
+    }
+
+    function keyItem(board, id) {
+        var key = find(board, "key_" + id)
+        verify(key !== null, "no key " + id)
+        return key
+    }
+
+    function tapKey(board, id) {
+        var key = keyItem(board, id)
+        mouseClick(key, key.width / 2, key.height / 2)
+    }
+
+    function typeKeys(board, text) {
+        for (var i = 0; i < text.length; i++)
+            tapKey(board, text.charAt(i))
+    }
+
+    // The keys, their text, caps, space, backspace, the digits page and OK
+    // all work through real taps, and the form's title follows live.
+    function test_the_keys_type_into_the_title() {
+        var board = openKeyboard(320, 360, false)
+        var page = top()
+        compare(board.text, "")
+        verify(board.upper, "the first letter is a capital")
+        typeKeys(board, "hello")
+        compare(board.text, "Hello")
+        compare(page.form.title, "Hello", "the form follows live")
+        verify(!board.upper)
+        tapKey(board, "space")
+        compare(board.text, "Hello ")
+        tapKey(board, "space")
+        compare(board.text, "Hello ", "a second space is ignored")
+        // Shift gives one capital, then back to lower case.
+        tapKey(board, "shift")
+        verify(board.upper)
+        tapKey(board, "w")
+        compare(board.text, "Hello W")
+        verify(!board.upper)
+        typeKeys(board, "orld")
+        compare(board.text, "Hello World")
+        // Shift pressed twice cancels itself.
+        tapKey(board, "shift")
+        tapKey(board, "shift")
+        tapKey(board, "x")
+        compare(board.text, "Hello Worldx")
+        tapKey(board, "back")
+        // Digits and symbols page and back.
+        tapKey(board, "page")
+        verify(board.symbols)
+        verify(find(board, "key_1") !== null && find(board, "key_q") === null)
+        typeKeys(board, "12")
+        tapKey(board, "!")
+        compare(board.text, "Hello World12!")
+        compare(page.form.title, "Hello World12!")
+        tapKey(board, "page")
+        verify(!board.symbols)
+        verify(find(board, "key_q") !== null)
+        verify(!board.upper, "back on the letters page: no capital mid-sentence")
+        for (var i = 0; i < 3; i++)
+            tapKey(board, "back")
+        compare(board.text, "Hello World")
+        for (i = 0; i < 11; i++)
+            tapKey(board, "back")
+        compare(board.text, "")
+        compare(page.form.title, "")
+        verify(board.upper, "an empty title starts with a capital again")
+        tapKey(board, "back")
+        compare(board.text, "", "backspace on nothing does nothing")
+        // OK returns to the form with the title in place; Save writes it.
+        typeKeys(board, "gym")
+        tapKey(board, "ok")
+        compare(page.typing, false)
+        compare(find(page, "titleField").text, "Gym")
+        click(find(page, "rightButton"))
+        compare(depth(), 0)
+        compare(Calendar.written().displayLabel, "Gym")
+    }
+
+    // The keyboard opens on the title already there, keeps it and capitalises
+    // after a sentence end.
+    function test_the_keyboard_continues_an_existing_title() {
+        addEvent("a", "Dentist", 1, 10, 30)
+        make(320, 360, false)
+        openFirstEvent()
+        click(find(top(), "rightButton"))
+        var page = top()
+        click(find(page, "titleHit"))
+        var board = find(page, "tapKeyboard")
+        compare(board.text, "Dentist")
+        verify(!board.upper, "no forced capital in the middle of a word")
+        tapKey(board, "space")
+        typeKeys(board, "at")
+        compare(board.text, "Dentist at")
+        board.begin("Done.")
+        verify(!board.upper)
+        tapKey(board, "space")
+        compare(board.text, "Done. ")
+        verify(board.upper, "a capital after a full stop")
+        // The limit is a hard one, and a text of its length still types nothing more.
+        board.begin("")
+        board.text = new Array(board.maxLength + 1).join("a")
+        tapKey(board, "b")
+        compare(board.text.length, board.maxLength)
+        tapKey(board, "ok")
+    }
+
+    // What is typed is always on show: the title field sits above every key,
+    // inside the display, shows the text with a caret at its end, and a long
+    // text keeps its end (and the caret) in view.
+    function test_the_typed_title_is_always_visible() {
+        var all = sizes()
+        for (var s = 0; s < all.length; s++) {
+            var d = all[s]
+            var label = d.w + "x" + d.h + (d.round ? " round " : " ") + d.text
+            setScale(d.text)
+            var board = openKeyboard(d.w, d.h, d.round)
+            var field = find(board, "keyboardField")
+            var typed = find(board, "typedText")
+            var caret = find(board, "caret")
+            var holder = find(board, "typedPlaceholder")
+            verify(field.visible && typed.visible && caret.visible, label)
+            verify(holder.visible, label + ": the placeholder shows while empty")
+            compare(holder.text, "Title")
+            typeKeys(board, "dentist")
+            verify(!holder.visible, label)
+            compare(typed.text, "Dentist")
+            verify(typed.contentWidth > 0, label)
+            // Opaque and readable: dark text on the white field.
+            compare(typed.color.a, 1)
+            compare(field.color.a, 1)
+            compare(caret.color.a, 1)
+            verify(field.height >= d.h * 0.1, label + ": a large field, " + field.height)
+            verify(typed.font.pixelSize >= d.h * 0.07, label + ": large text, " + typed.font.pixelSize)
+            // Above every key, on the display.
+            var lowest = d.h
+            for (var i = 0; i < board.keys.length; i++)
+                lowest = Math.min(lowest, board.keys[i].y)
+            verify(field.y + field.height <= lowest, label + ": the field is above the keys")
+            var corners = [[0, 0], [field.width, 0], [0, field.height], [field.width, field.height]]
+            for (var c = 0; c < 4; c++) {
+                var p = field.mapToItem(tc, corners[c][0], corners[c][1])
+                verify(p.x >= -0.5 && p.x <= d.w + 0.5 && p.y >= -0.5 && p.y <= d.h + 0.5, label + ": field off the display")
+                if (d.round) {
+                    var dx = p.x - d.w / 2
+                    var dy = p.y - d.h / 2
+                    verify(Math.sqrt(dx * dx + dy * dy) <= d.w / 2 + 1, label + ": the round display clips the field")
+                }
+            }
+            // The caret follows the text and stays inside the field.
+            verify(caret.x >= typed.x + typed.contentWidth - 1 && caret.x + caret.width <= field.width, label + ": caret")
+            board.begin("")
+            board.text = "A very long title that cannot fit in one line of the field, but ends here"
+            verify(typed.contentWidth <= typed.width + 0.5, label + ": long text is elided, not clipped")
+            verify(caret.x + caret.width <= field.width, label + ": the caret stays in the field")
+            compare(typed.elide, Text.ElideLeft, label + ": the end of the text stays")
+            cleanup()
+        }
+    }
+
+    // The finger hides the key it is on, so the pressed key turns opaque amber
+    // and a bubble above it shows the letter. The character is typed on
+    // release, over the key the finger is on, so a slide corrects a slip.
+    function test_a_pressed_key_is_highlighted_and_previewed_above_the_finger() {
+        var all = sizes()
+        for (var s = 0; s < all.length; s++) {
+            var d = all[s]
+            var label = d.w + "x" + d.h + (d.round ? " round " : " ") + d.text
+            setScale(d.text)
+            var board = openKeyboard(d.w, d.h, d.round)
+            var style = board.style
+            var bubble = find(board, "keyPreview")
+            verify(!bubble.visible, label + ": no bubble without a press")
+            var g = keyItem(board, "g")
+            mousePress(g, g.width / 2, g.height / 2, Qt.LeftButton)
+            verify(bubble.visible, label)
+            compare(g.color, style.keyPressed, label + ": the key is highlighted")
+            compare(bubble.color, style.keyPreviewFill)
+            compare(bubble.color.a, 1)
+            compare(bubble.border.color.a, 1)
+            // The first letter is a capital, and the bubble shows it.
+            compare(textItem(bubble, "G") !== null, true, label + ": the bubble shows the letter")
+            verify(bubble.y + bubble.height <= g.y, label + ": the bubble is above the key (" + bubble.y + "+" + bubble.height + " vs " + g.y + ")")
+            verify(bubble.height >= g.height * 0.6, label)
+            verify(bubble.width >= g.width, label)
+            var corners = [[0, 0], [bubble.width, 0], [0, bubble.height], [bubble.width, bubble.height]]
+            for (var c = 0; c < 4; c++) {
+                var p = bubble.mapToItem(tc, corners[c][0], corners[c][1])
+                verify(p.x >= -0.5 && p.x <= d.w + 0.5 && p.y >= -0.5 && p.y <= d.h + 0.5, label + ": the bubble leaves the display")
+                if (d.round) {
+                    var dx = p.x - d.w / 2
+                    var dy = p.y - d.h / 2
+                    verify(Math.sqrt(dx * dx + dy * dy) <= d.w / 2 + 1, label + ": the round display clips the bubble")
+                }
+            }
+            // Slide to the key on the right: the highlight and the bubble follow.
+            var h = keyItem(board, "h")
+            var hp = h.mapToItem(g, h.width / 2, h.height / 2)
+            mouseMove(g, hp.x, hp.y, 10, Qt.LeftButton)
+            compare(h.color, style.keyPressed, label + ": the highlight follows the finger")
+            compare(g.color, style.keyFill)
+            verify(textItem(bubble, "H") !== null)
+            mouseRelease(g, hp.x, hp.y, Qt.LeftButton)
+            verify(!bubble.visible, label + ": the bubble goes away")
+            compare(board.text, "H", label + ": typed on release over the key the finger is on")
+            // A press that slides off every key types nothing.
+            mousePress(h, h.width / 2, h.height / 2, Qt.LeftButton)
+            mouseMove(h, -h.x - 5, h.height / 2, 10, Qt.LeftButton)
+            mouseRelease(h, -h.x - 5, h.height / 2, Qt.LeftButton)
+            compare(board.text, "H", label + ": a slide off the keys types nothing")
+            // A special key has no bubble.
+            var space = keyItem(board, "space")
+            mousePress(space, space.width / 2, space.height / 2, Qt.LeftButton)
+            verify(!bubble.visible, label + ": no bubble for space")
+            compare(space.color, style.keyPressed)
+            mouseRelease(space, space.width / 2, space.height / 2, Qt.LeftButton)
+            compare(board.text, "H ")
+            cleanup()
+        }
+    }
+
+    // Holding Backspace repeats, and the repeat timer exists only while the
+    // key is down: nothing runs when the keyboard is idle.
+    function test_holding_backspace_repeats_and_nothing_runs_when_idle() {
+        var board = openKeyboard(320, 360, false)
+        var timer = find(board, "repeatTimer")
+        verify(timer !== null)
+        compare(timer.running, false, "idle: no timer")
+        board.begin("abcdefghijklmnopqrstuvwxyz")
+        compare(timer.running, false)
+        var back = keyItem(board, "back")
+        mousePress(back, back.width / 2, back.height / 2, Qt.LeftButton)
+        compare(timer.running, true, "held: the timer runs")
+        compare(board.text.length, 26, "nothing is erased by the press itself")
+        tryVerify(function () { return board.text.length < 26 }, 2000)
+        tryVerify(function () { return board.text.length < 22 }, 2000)
+        mouseRelease(back, back.width / 2, back.height / 2, Qt.LeftButton)
+        compare(timer.running, false, "released: the timer stops")
+        var left = board.text.length
+        wait(150)
+        compare(board.text.length, left, "released: no more repeats, no extra erase on release")
+        compare(timer.interval, 400, "the next hold starts with the long pause again")
+        // A short tap erases exactly one character.
+        tapKey(board, "back")
+        compare(board.text.length, left - 1)
+        compare(timer.running, false)
+        // Sliding off Backspace stops it too.
+        mousePress(back, back.width / 2, back.height / 2, Qt.LeftButton)
+        compare(timer.running, true)
+        var q = keyItem(board, "q")
+        var qp = q.mapToItem(back, q.width / 2, q.height / 2)
+        mouseMove(back, qp.x, qp.y, 10, Qt.LeftButton)
+        compare(timer.running, false)
+        mouseRelease(back, qp.x, qp.y, Qt.LeftButton)
+        // Closing the keyboard with the key down cancels the press.
+        compare(timer.running, false)
+    }
+
+    // Keys sit on the display, never in the shell's left and top edge bands,
+    // inside the circle on a round display, at least a stated size, in four
+    // rows that do not overlap.
+    function test_every_key_is_in_the_safe_area_and_big_enough() {
+        var all = sizes()
+        var report = []
+        for (var s = 0; s < all.length; s++) {
+            var d = all[s]
+            var label = d.w + "x" + d.h + (d.round ? " round " : " ") + d.text
+            setScale(d.text)
+            var board = openKeyboard(d.w, d.h, d.round)
+            var style = board.style
+            var band = style.edgeBand
+            var minLetter = Infinity
+            var minHeight = Infinity
+            for (var page = 0; page < 2; page++) {
+                var keys = board.keys
+                compare(keys.length, 31, label + ": key count")
+                for (var i = 0; i < keys.length; i++) {
+                    var k = keys[i]
+                    var item = keyItem(board, k.id)
+                    var p = item.mapToItem(tc, 0, 0)
+                    verify(p.x >= band + 0.5, label + ": " + k.id + " starts in the left band (" + p.x + " vs " + band + ")")
+                    verify(p.y >= band + 0.5, label + ": " + k.id + " starts in the top band (" + p.y + " vs " + band + ")")
+                    verify(p.x + item.width <= d.w + 0.5 && p.y + item.height <= d.h + 0.5, label + ": " + k.id + " leaves the display")
+                    if (d.round) {
+                        var cs = [[0, 0], [item.width, 0], [0, item.height], [item.width, item.height]]
+                        for (var c = 0; c < 4; c++) {
+                            var q = item.mapToItem(tc, cs[c][0], cs[c][1])
+                            var dx = q.x - d.w / 2
+                            var dy = q.y - d.h / 2
+                            verify(Math.sqrt(dx * dx + dy * dy) <= d.w / 2 - 1, label + ": " + k.id + " corner outside the circle")
+                        }
+                    }
+                    // A key is never squeezed to a sliver.
+                    verify(item.width >= (k.kind === "char" ? Math.round(d.w * 0.06) : Math.round(d.w * 0.1)), label + ": " + k.id + " is " + item.width + " wide")
+                    verify(item.height >= Math.round(d.h * 0.14), label + ": " + k.id + " is " + item.height + " high")
+                    if (k.kind === "char")
+                        minLetter = Math.min(minLetter, item.width)
+                    minHeight = Math.min(minHeight, item.height)
+                    // No two keys overlap.
+                    for (var j = i + 1; j < keys.length; j++) {
+                        var o = keys[j]
+                        verify(!(k.x < o.x + o.w && o.x < k.x + k.w && k.y < o.y + o.h && o.y < k.y + k.h), label + ": " + k.id + " overlaps " + o.id)
+                    }
+                }
+                // OK sits in the bottom-right corner.
+                var ok = board.okKey
+                verify(ok.x + ok.w > d.w * 0.6 && ok.y > d.h * 0.6, label + ": OK is bottom-right")
+                if (page === 0)
+                    tapKey(board, "page")
+            }
+            tapKey(board, "page")
+            verify(minLetter >= Math.round(d.w * 0.06), label)
+            report.push(label + ": letter keys >= " + Math.round(minLetter) + " x " + Math.round(minHeight) + " px")
+            cleanup()
+        }
+        console.log("keyboard keys (min letter key w x h): " + report.join(" | "))
+    }
+
+    // The keyboard is built on the first tap on the title, not with the form,
+    // so the first frame of the app and the form do not pay for it.
+    function test_the_keyboard_is_not_built_before_it_is_needed() {
+        make(320, 360, false)
+        verify(find(cal, "tapKeyboard") === null)
+        click(find(cal, "addButton"))
+        var page = top()
+        verify(find(page, "tapKeyboard") === null, "the form opens without it")
+        compare(find(page, "keyboardLoader").active, false)
+        click(find(page, "titleHit"))
+        verify(find(page, "tapKeyboard") !== null)
+        compare(find(page, "keyboardLoader").active, true)
+    }
+
+    // The hit floor binds every button and row; only keys are smaller, and
+    // the keyboard's one touch area is the whole page, not a control.
+    function test_the_keyboard_is_the_only_page_with_sub_floor_targets() {
         var all = sizes()
         for (var s = 0; s < all.length; s++) {
             var d = all[s]
             var label = d.w + "x" + d.h + (d.round ? " round " : " ") + d.text
             setScale(d.text)
             var page = openNewForm(d.w, d.h, d.round)
-            var hint = find(page, "keyboardHint")
-            var keyboard = find(page, "keyboard")
-            var style = find(cal, "modeHost").style
-            verify(keyboard !== null && hint !== null, label)
-            compare(page.keyboardUp, false, label)
-            verify(!hint.visible, label + ": no hint without a keyboard")
-            page.keyboardUp = true
-            verify(hint.visible, label)
-            verify(hint.z > keyboard.z, label + ": the hint is under the keyboard")
-            compare(find(hint, "hintText").text, "Write the title with your finger, then tap the check mark")
-            verify(!find(hint, "hintTitle").visible, label + ": no echo for an empty title")
-            page.change({ title: "Dentist" })
-            verify(find(hint, "hintTitle").visible, label)
-            compare(find(hint, "hintTitle").text, "Dentist")
-            // Opaque: card, border and both texts.
-            compare(hint.color.a, 1)
-            compare(hint.border.color.a, 1)
-            compare(find(hint, "hintText").color.a, 1)
-            compare(find(hint, "hintTitle").color.a, 1)
-            compare(hint.opacity, 1)
-            compare(tapAreas(hint).length, 0, label + ": the hint takes no touches")
-            // On the display, and on a round one inside the circle.
-            var corners = [[0, 0], [hint.width, 0], [0, hint.height], [hint.width, hint.height]]
-            for (var c = 0; c < 4; c++) {
-                var p = hint.mapToItem(tc, corners[c][0], corners[c][1])
-                verify(p.x >= -0.5 && p.x <= d.w + 0.5 && p.y >= -0.5 && p.y <= d.h + 0.5, label + ": the hint leaves the display")
-                if (d.round) {
-                    var dx = p.x - d.w / 2
-                    var dy = p.y - d.h / 2
-                    verify(Math.sqrt(dx * dx + dy * dy) <= d.w / 2 + 2, label + ": the round display clips the hint")
-                }
-            }
-            // The hint text, wrapped, stays inside the card.
-            var text = find(hint, "hintText")
-            verify(text.height > 0 && find(hint, "hintTitle").y + find(hint, "hintTitle").height < hint.height, label)
-            page.keyboardUp = false
-            verify(!hint.visible, label + ": the hint goes with the keyboard")
+            click(find(page, "titleHit"))
+            var board = find(page, "tapKeyboard")
+            var areas = tapAreas(board)
+            compare(areas.length, 1, label + ": one touch area on the keyboard")
+            compare(areas[0].objectName, "keyboardTouch")
+            compare(areas[0].width, board.width)
+            compare(areas[0].height, board.height)
+            // With the keyboard up there is no other page control reachable.
+            verify(!find(page, "formFlick").visible)
+            verify(!find(page, "rightButton").visible)
+            verify(!find(page, "leftButton").visible)
+            // The form's own controls, back on show, still clear the floor.
+            tapKey(board, "ok")
+            checkHitFloor(page, d, label)
             cleanup()
         }
     }
 
-    // A closed form takes its chips, hint and keyboard with it: opening and
-    // closing it repeatedly (with the hint up and a chip tapped) leaves the
+    // A closed form takes its chips and keyboard with it: opening and closing
+    // it repeatedly (with the keyboard used and a chip tapped) leaves the
     // object count where it started.
-    function test_the_form_and_its_hint_are_destroyed_with_the_page() {
+    function test_the_form_and_its_keyboard_are_destroyed_with_the_page() {
         make(320, 360, false)
         wait(50)
         var baseline = countItems(cal)
@@ -1634,14 +2169,17 @@ TestCase {
             compare(depth(), 1)
             var page = top()
             watch(page, gone)
-            page.keyboardUp = true
-            click(find(find(page, "quickTitles"), "quickTitle" + i))
-            verify(find(page, "keyboardHint").visible)
+            click(find(page, "titleHit"))
+            var board = find(page, "tapKeyboard")
+            typeKeys(board, "ab")
+            tapKey(board, "page")
+            tapKey(board, "ok")
+            verify(find(page, "keyboardLoader").active)
             click(find(page, "leftButton"))
             compare(depth(), 0)
         }
         tryVerify(function () { return gone.n === 6 })
-        verify(find(cal, "keyboardHint") === null, "no form, no hint")
+        verify(find(cal, "tapKeyboard") === null, "no form, no keyboard")
         verify(find(cal, "quickTitles") === null, "no form, no chips")
         expectItems(baseline, "items after opening and closing the form")
     }
@@ -1827,6 +2365,9 @@ TestCase {
                 top().pop()
                 wait(30)
             }
+            // The title box opens the keyboard over the form, not a page
+            if (page.typing === true)
+                page.typing = false
         }
         verify(misses.length === 0, label + " (" + dx + "," + dy + "): " + misses.join("; "))
         verify(tapped >= 2, label + ": only " + tapped + " of " + areas.length + " controls tapped, gone " + gone.join(","))
@@ -2031,7 +2572,7 @@ TestCase {
         click(find(host, "addButton"))
         tryVerify(atRest)
         var form = top()
-        find(form, "titleField").text = "Lunch"
+        form.change({ title: "Lunch" })
         form.trySave()
         form.trySave()
         compare(opsNamed("save").length, 1, "the second Save is ignored")
